@@ -7,4 +7,7 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000001_create_sessions_table", Run: createSessionsTable},
 	{Name: "0001_01_01_000002_create_cache_table", Run: createCacheTable},
 	{Name: "0001_01_01_000003_create_jobs_table", Run: createJobsTable},
+	{Name: "2026_12_19_000000_create_api_keys_table", Run: createAPIKeysTable},
+	{Name: "2026_12_19_000001_create_operations_table", Run: createOperationsTable},
+	{Name: "2026_12_19_000002_create_comments_table", Run: createCommentsTable},
 }
