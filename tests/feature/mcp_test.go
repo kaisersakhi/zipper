@@ -50,10 +50,27 @@ var ordersShow = map[string]any{
 	"example_response": map[string]any{"id": 7, "shipping_estimate": "2026-12-24", "items": []any{map[string]any{"sku": "A-1"}}},
 }
 
+func shop(t *testing.T, client *laraveltest.Client) models.Project {
+	t.Helper()
+
+	project, _, err := model.FirstOrCreate[models.Project](client.Context(), db.Values{"slug": "shop"}, db.Values{"name": "Shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return project
+}
+
 func agent(t *testing.T, client *laraveltest.Client, role models.Role) *laraveltest.Client {
 	t.Helper()
 
-	_, token, err := actions.CreateAPIKey(client.Context(), string(role)+"-agent", role)
+	return agentIn(t, client, shop(t, client), role)
+}
+
+func agentIn(t *testing.T, client *laraveltest.Client, project models.Project, role models.Role) *laraveltest.Client {
+	t.Helper()
+
+	_, token, err := actions.CreateAPIKey(client.Context(), &project, string(role)+"-agent", role)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +166,7 @@ func TestTheFrontendCannotCallBackendTools(t *testing.T) {
 	if !isError {
 		t.Fatalf("accept by the frontend succeeded: %v", result)
 	}
-	client.AssertDatabaseHas("operations", db.Values{"id": "orders.show", "status": "requested"})
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "status": "requested"})
 }
 
 func TestARequestIsPickedUpAndAcceptedByTheBackend(t *testing.T) {
@@ -170,8 +187,8 @@ func TestARequestIsPickedUpAndAcceptedByTheBackend(t *testing.T) {
 		t.Fatalf("accept = %v", result)
 	}
 
-	client.AssertDatabaseHas("operations", db.Values{"id": "orders.show", "status": "agreed", "source": "proposed"})
-	client.AssertDatabaseHas("comments", db.Values{"operation_id": "orders.show", "author_role": "backend", "status": "agreed"})
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "status": "agreed", "source": "proposed"})
+	client.AssertDatabaseHas("comments", db.Values{"author_role": "backend", "status": "agreed"})
 
 	result, _ = call(t, frontend, "get_operation", map[string]any{"id": "orders.show"})
 	if thread := result["thread"].([]any); len(thread) != 1 {
@@ -191,7 +208,7 @@ func TestASecondRequestForTheSameIDJoinsTheFirst(t *testing.T) {
 		t.Fatalf("second request_operation = %v", result)
 	}
 	client.AssertDatabaseCount("operations", 1)
-	client.AssertDatabaseHas("operations", db.Values{"id": "orders.show", "summary": "Show one order with its items"})
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "summary": "Show one order with its items"})
 }
 
 func TestTheTurnPassesBackAndForthThroughComments(t *testing.T) {
@@ -285,7 +302,10 @@ func TestTheFrontendQueueShowsNewlyDoneOperationsOnce(t *testing.T) {
 	frontend := agent(t, client, models.Frontend)
 	call(t, frontend, "request_operation", ordersShow)
 
-	op := client.Find[models.Operation]("orders.show")
+	op, err := actions.FindOperation(client.Context(), shop(t, client).ID, "orders.show")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := model.Update(client.Context(), &op, db.Values{"status": models.Done}); err != nil {
 		t.Fatal(err)
 	}
@@ -314,8 +334,35 @@ func TestTheCatalogListsEveryStatusCompactly(t *testing.T) {
 func TestAnAPIKeyIsCreatedFromTheConsole(t *testing.T) {
 	client := tests.New(t)
 
-	client.Command("api-keys:create frontend-agent frontend").AssertSuccessful().AssertOutputContains("zk_")
+	shop(t, client)
+
+	client.Command("api-keys:create frontend-agent frontend shop").AssertSuccessful().AssertOutputContains("zk_")
 	client.AssertDatabaseHas("api_keys", db.Values{"name": "frontend-agent", "role": "frontend"})
 
-	client.Command("api-keys:create someone admin").AssertFailed()
+	client.Command("api-keys:create someone admin shop").AssertFailed()
+	client.Command("api-keys:create someone frontend nowhere").AssertFailed()
+}
+
+func TestEachProjectHasItsOwnOperations(t *testing.T) {
+	client := tests.New(t)
+	other, err := actions.CreateProject(client.Context(), "Admin Portal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shopFrontend := agent(t, client, models.Frontend)
+	portalFrontend := agentIn(t, client, other, models.Frontend)
+
+	call(t, shopFrontend, "request_operation", ordersShow)
+	result, _ := call(t, portalFrontend, "request_operation", ordersShow)
+
+	if result["created"] != true {
+		t.Fatalf("the second project could not request its own orders.show: %v", result)
+	}
+	client.AssertDatabaseCount("operations", 2)
+
+	call(t, shopFrontend, "comment", map[string]any{"id": "orders.show", "body": "Only in the shop."})
+	result, _ = call(t, portalFrontend, "get_operation", map[string]any{"id": "orders.show"})
+	if thread := result["thread"].([]any); len(thread) != 0 {
+		t.Errorf("the portal's orders.show shows the shop's comment: %v", thread)
+	}
 }

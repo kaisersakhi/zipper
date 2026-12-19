@@ -20,7 +20,7 @@ type Refusal string
 func (r Refusal) Error() string { return string(r) }
 
 type OperationRequest struct {
-	ID              string
+	Key             string
 	Summary         string
 	Context         string
 	Method          *string
@@ -30,12 +30,20 @@ type OperationRequest struct {
 	ExampleResponse any
 }
 
-// RequestOperation files a new operation in requested. When the id already
-// exists it returns the existing operation and false, so a second screen that
-// needs the same thing joins the first request instead of duplicating it.
-func RequestOperation(ctx context.Context, req OperationRequest) (models.Operation, bool, error) {
+// FindOperation looks an operation up by its resource.action key inside one
+// project, so two projects may each have their own orders.show.
+func FindOperation(ctx context.Context, projectID int64, key string) (models.Operation, error) {
+	return inProject(projectID).WhereEq("key", key).First(ctx)
+}
+
+// RequestOperation files a new operation in requested. When the key already
+// exists in the project it returns the existing operation and false, so a
+// second screen that needs the same thing joins the first request instead of
+// duplicating it.
+func RequestOperation(ctx context.Context, projectID int64, req OperationRequest) (models.Operation, bool, error) {
 	op := models.Operation{
-		ID:              req.ID,
+		ProjectID:       projectID,
+		Key:             req.Key,
 		Status:          models.Requested,
 		Method:          req.Method,
 		Path:            req.Path,
@@ -52,12 +60,12 @@ func RequestOperation(ctx context.Context, req OperationRequest) (models.Operati
 		return model.Create(ctx, &op)
 	})
 	if db.IsUniqueViolation(err) {
-		existing, err := model.Find[models.Operation](ctx, req.ID)
+		existing, err := FindOperation(ctx, projectID, req.Key)
 
 		return existing, false, err
 	}
 	if err != nil {
-		return models.Operation{}, false, fmt.Errorf("create operation %s: %w", req.ID, err)
+		return models.Operation{}, false, fmt.Errorf("create operation %s: %w", req.Key, err)
 	}
 
 	return op, true, nil
@@ -65,11 +73,11 @@ func RequestOperation(ctx context.Context, req OperationRequest) (models.Operati
 
 // CommentOn adds to an operation's thread and, when status is given, hands
 // the turn to the role that status waits on.
-func CommentOn(ctx context.Context, role models.Role, id, body string, status *models.Status) (models.Comment, error) {
-	comment := models.Comment{OperationID: id, AuthorRole: role, Kind: models.PlainComment, Body: body, Status: status}
+func CommentOn(ctx context.Context, projectID int64, role models.Role, key, body string, status *models.Status) (models.Comment, error) {
+	var comment models.Comment
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		op, err := model.Query[models.Operation]().LockForUpdate().Find(ctx, id)
+		op, err := inProject(projectID).WhereEq("key", key).LockForUpdate().First(ctx)
 		if err != nil {
 			return err
 		}
@@ -80,6 +88,8 @@ func CommentOn(ctx context.Context, role models.Role, id, body string, status *m
 			}
 		}
 
+		comment = models.Comment{OperationID: op.ID, AuthorRole: role, Kind: models.PlainComment, Body: body, Status: status}
+
 		return model.Create(ctx, &comment)
 	})
 
@@ -87,17 +97,17 @@ func CommentOn(ctx context.Context, role models.Role, id, body string, status *m
 }
 
 // Accept agrees the proposed shape, which commits the backend to building it.
-func Accept(ctx context.Context, id string) (models.Operation, error) {
+func Accept(ctx context.Context, projectID int64, key string) (models.Operation, error) {
 	var op models.Operation
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		var err error
-		if op, err = model.Query[models.Operation]().LockForUpdate().Find(ctx, id); err != nil {
+		if op, err = inProject(projectID).WhereEq("key", key).LockForUpdate().First(ctx); err != nil {
 			return err
 		}
 
 		if op.Status != models.Requested {
-			return Refusal(fmt.Sprintf("%s is %s; only a requested operation can be accepted.", op.ID, op.Status))
+			return Refusal(fmt.Sprintf("%s is %s; only a requested operation can be accepted.", op.Key, op.Status))
 		}
 
 		if err := model.Update(ctx, &op, db.Values{"status": models.Agreed}); err != nil {
@@ -105,7 +115,7 @@ func Accept(ctx context.Context, id string) (models.Operation, error) {
 		}
 
 		status := models.Agreed
-		accepted := models.Comment{OperationID: id, AuthorRole: models.Backend, Kind: models.PlainComment, Body: "Accepted the proposed shape.", Status: &status}
+		accepted := models.Comment{OperationID: op.ID, AuthorRole: models.Backend, Kind: models.PlainComment, Body: "Accepted the proposed shape.", Status: &status}
 
 		return model.Create(ctx, &accepted)
 	})
@@ -114,18 +124,22 @@ func Accept(ctx context.Context, id string) (models.Operation, error) {
 }
 
 // Thread returns an operation's comments, oldest first.
-func Thread(ctx context.Context, id string) ([]models.Comment, error) {
-	return model.Query[models.Comment]().WhereEq("operation_id", id).OrderBy("id").Get(ctx)
+func Thread(ctx context.Context, op *models.Operation) ([]models.Comment, error) {
+	return model.Query[models.Comment]().WhereEq("operation_id", op.ID).OrderBy("id").Get(ctx)
 }
 
-// Queue returns the operations waiting on the key's role. The frontend also
-// sees operations that became done since it last looked, so it knows which
-// mocks to replace, and looking marks them as seen.
+// Queue returns the operations in the key's project that wait on its role.
+// The frontend also sees operations that became done since it last looked, so
+// it knows which mocks to replace, and looking marks them as seen.
 func Queue(ctx context.Context, key *models.APIKey) ([]models.Operation, error) {
-	waiting := model.Query[models.Operation]().WhereIn("status", waitingStatuses(key.Role))
-	if key.Role == models.Frontend {
-		waiting = waiting.OrWhereGroup(doneSince(key.QueueCheckedAt))
-	}
+	waiting := inProject(key.ProjectID).WhereGroup(func(q *model.Builder[models.Operation]) *model.Builder[models.Operation] {
+		q = q.WhereIn("status", waitingStatuses(key.Role))
+		if key.Role == models.Frontend {
+			q = q.OrWhereGroup(doneSince(key.QueueCheckedAt))
+		}
+
+		return q
+	})
 
 	ops, err := waiting.OrderBy("updated_at").OrderBy("id").Get(ctx)
 	if err != nil {
@@ -141,6 +155,37 @@ func Queue(ctx context.Context, key *models.APIKey) ([]models.Operation, error) 
 	return ops, nil
 }
 
+type SearchFilters struct {
+	Field  string
+	Text   string
+	Status models.Status
+}
+
+// Search finds a project's operations in any status, because an operation
+// that is still requested or building means someone has already asked for it.
+func Search(ctx context.Context, projectID int64, filters SearchFilters) ([]models.Operation, error) {
+	query := inProject(projectID)
+
+	if filters.Field != "" {
+		query = query.WhereJSONContains("fields", filters.Field)
+	}
+	if filters.Text != "" {
+		pattern := "%" + filters.Text + "%"
+		query = query.WhereGroup(func(q *model.Builder[models.Operation]) *model.Builder[models.Operation] {
+			return q.WhereLike("key", pattern, false).OrWhereLike("summary", pattern, false).OrWhereLike("context", pattern, false)
+		})
+	}
+	if filters.Status != "" {
+		query = query.WhereEq("status", filters.Status)
+	}
+
+	return query.OrderBy("key").Get(ctx)
+}
+
+func inProject(projectID int64) *model.Builder[models.Operation] {
+	return model.Query[models.Operation]().WhereEq("project_id", projectID)
+}
+
 func doneSince(checkedAt *time.Time) func(*model.Builder[models.Operation]) *model.Builder[models.Operation] {
 	return func(q *model.Builder[models.Operation]) *model.Builder[models.Operation] {
 		q = q.WhereEq("status", models.Done)
@@ -152,36 +197,9 @@ func doneSince(checkedAt *time.Time) func(*model.Builder[models.Operation]) *mod
 	}
 }
 
-type SearchFilters struct {
-	Field  string
-	Text   string
-	Status models.Status
-}
-
-// Search finds operations in any status, because an operation that is still
-// requested or building means someone has already asked for it.
-func Search(ctx context.Context, filters SearchFilters) ([]models.Operation, error) {
-	query := model.Query[models.Operation]()
-
-	if filters.Field != "" {
-		query = query.WhereJSONContains("fields", filters.Field)
-	}
-	if filters.Text != "" {
-		pattern := "%" + filters.Text + "%"
-		query = query.WhereGroup(func(q *model.Builder[models.Operation]) *model.Builder[models.Operation] {
-			return q.WhereLike("id", pattern, false).OrWhereLike("summary", pattern, false).OrWhereLike("context", pattern, false)
-		})
-	}
-	if filters.Status != "" {
-		query = query.WhereEq("status", filters.Status)
-	}
-
-	return query.OrderBy("id").Get(ctx)
-}
-
 func handOver(ctx context.Context, op *models.Operation, role models.Role, status models.Status) error {
 	if op.Status == models.Done {
-		return Refusal(fmt.Sprintf("%s is done, so its shape is not reopened; request a new operation for a breaking change.", op.ID))
+		return Refusal(fmt.Sprintf("%s is done, so its shape is not reopened; request a new operation for a breaking change.", op.Key))
 	}
 	if !models.CanHandOver(role, status) {
 		return Refusal(fmt.Sprintf("The %s role cannot move an operation to %s.", role, status))

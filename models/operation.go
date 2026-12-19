@@ -34,12 +34,16 @@ const OperationIDPattern = `^[a-z][a-z0-9]*(_[a-z0-9]+)*\.[a-z][a-z0-9]*(_[a-z0-
 
 var operationID = regexp.MustCompile(OperationIDPattern)
 
-// Operation is one resource.action of the API. A ticket is an operation that
-// is not done yet, so endpoints and requests share one record and one id.
+// Operation is one resource.action of a project's API. A ticket is an
+// operation that is not done yet, so endpoints and requests share one record.
+// Key is the resource.action name agents use, unique within the project, and
+// it is what JSON calls "id" because that is the id agents know...
 type Operation struct {
 	model.Model
 
-	ID              string            `json:"id"`
+	ID              int64             `json:"-"`
+	ProjectID       int64             `json:"-"`
+	Key             string            `json:"id"`
 	Status          Status            `json:"status"`
 	Method          *string           `json:"method"`
 	Path            *string           `json:"path"`
@@ -57,17 +61,20 @@ type Operation struct {
 // Entry is the compact form of an operation, small enough that an agent can
 // read the whole catalog at once.
 type Entry struct {
-	ID      string   `json:"id"`
-	Status  Status   `json:"status"`
-	Method  *string  `json:"method"`
-	Path    *string  `json:"path"`
-	Summary string   `json:"summary"`
-	Fields  []string `json:"fields"`
+	ID        string    `json:"id"`
+	Status    Status    `json:"status"`
+	Method    *string   `json:"method"`
+	Path      *string   `json:"path"`
+	Summary   string    `json:"summary"`
+	Fields    []string  `json:"fields"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (o Operation) Entry() Entry {
-	return Entry{ID: o.ID, Status: o.Status, Method: o.Method, Path: o.Path, Summary: o.Summary, Fields: o.Fields.V}
+	return Entry{ID: o.Key, Status: o.Status, Method: o.Method, Path: o.Path, Summary: o.Summary, Fields: o.Fields.V, UpdatedAt: o.UpdatedAt}
 }
+
+func (Operation) RouteKeyName() string { return "key" }
 
 func IsOperationID(id string) bool {
 	return operationID.MatchString(id)

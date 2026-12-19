@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -16,7 +15,7 @@ import (
 	"app/models"
 )
 
-const instructions = `This server is the shared API contract between a frontend agent and a backend agent. It stores operations: one record per API action, identified as resource.action.
+const instructions = `This server is the shared API contract between a frontend agent and a backend agent. It stores operations: one record per API action, identified as resource.action. Your API key belongs to one project, and every tool works inside that project.
 
 Naming rules:
 - Format is resource.action in lowercase snake_case: orders.show, order_items.list, cart.add_item.
@@ -152,12 +151,12 @@ func getOperation(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[s
 		return nil, err
 	}
 
-	op, err := model.Find[models.Operation](r, args.ID)
+	op, err := actions.FindOperation(r, key.ProjectID, args.ID)
 	if err != nil {
 		return nil, err
 	}
 
-	thread, err := actions.Thread(r, op.ID)
+	thread, err := actions.Thread(r, &op)
 	if err != nil {
 		return nil, err
 	}
@@ -180,13 +179,13 @@ func (a *searchArgs) Rules() validation.Rules {
 	return validation.For(a, rule.Field(&a.Status, rule.In(models.Statuses...)))
 }
 
-func searchOperations(r *web.Request, _ *models.APIKey, raw jsontext.Value) (map[string]any, error) {
+func searchOperations(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]any, error) {
 	args, err := decode[searchArgs](r, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	ops, err := actions.Search(r, actions.SearchFilters{Field: args.Field, Text: args.Text, Status: args.Status})
+	ops, err := actions.Search(r, key.ProjectID, actions.SearchFilters{Field: args.Field, Text: args.Text, Status: args.Status})
 	if err != nil {
 		return nil, err
 	}
@@ -207,13 +206,13 @@ func (a *catalogArgs) Rules() validation.Rules {
 	return validation.For(a, rule.Field(&a.Status, rule.In(models.Statuses...)))
 }
 
-func listCatalog(r *web.Request, _ *models.APIKey, raw jsontext.Value) (map[string]any, error) {
+func listCatalog(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]any, error) {
 	args, err := decode[catalogArgs](r, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	ops, err := actions.Search(r, actions.SearchFilters{Status: args.Status})
+	ops, err := actions.Search(r, key.ProjectID, actions.SearchFilters{Status: args.Status})
 	if err != nil {
 		return nil, err
 	}
@@ -245,14 +244,14 @@ func (a *requestArgs) Rules() validation.Rules {
 	)
 }
 
-func requestOperation(r *web.Request, _ *models.APIKey, raw jsontext.Value) (map[string]any, error) {
+func requestOperation(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]any, error) {
 	args, err := decode[requestArgs](r, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	op, created, err := actions.RequestOperation(r, actions.OperationRequest{
-		ID:              args.ID,
+	op, created, err := actions.RequestOperation(r, key.ProjectID, actions.OperationRequest{
+		Key:             args.ID,
 		Summary:         args.Summary,
 		Context:         args.Context,
 		Method:          args.Method,
@@ -269,7 +268,7 @@ func requestOperation(r *web.Request, _ *models.APIKey, raw jsontext.Value) (map
 		return map[string]any{
 			"operation": op,
 			"created":   false,
-			"hint":      fmt.Sprintf("%s already exists with status %s, so nothing was changed. Use it, and comment on it if its shape does not cover your screen.", op.ID, op.Status),
+			"hint":      fmt.Sprintf("%s already exists with status %s, so nothing was changed. Use it, and comment on it if its shape does not cover your screen.", op.Key, op.Status),
 		}, nil
 	}
 
@@ -291,7 +290,7 @@ func listMyQueue(r *web.Request, key *models.APIKey, _ jsontext.Value) (map[stri
 		hint = queueHints[key.Role]
 	}
 
-	return map[string]any{"role": key.Role, "operations": entries(ops), "hint": hint}, nil
+	return map[string]any{"project": key.Project.Slug, "role": key.Role, "operations": entries(ops), "hint": hint}, nil
 }
 
 var queueHints = map[models.Role]string{
@@ -320,7 +319,7 @@ func comment(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string
 		return nil, err
 	}
 
-	added, err := actions.CommentOn(r, key.Role, args.ID, args.Body, args.Status)
+	added, err := actions.CommentOn(r, key.ProjectID, key.Role, args.ID, args.Body, args.Status)
 	if err != nil {
 		return nil, err
 	}
@@ -333,13 +332,13 @@ func comment(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string
 	return map[string]any{"comment": added, "hint": hint}, nil
 }
 
-func accept(r *web.Request, _ *models.APIKey, raw jsontext.Value) (map[string]any, error) {
+func accept(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]any, error) {
 	args, err := decode[idArgs](r, raw)
 	if err != nil {
 		return nil, err
 	}
 
-	op, err := actions.Accept(r, args.ID)
+	op, err := actions.Accept(r, key.ProjectID, args.ID)
 	if err != nil {
 		return nil, err
 	}

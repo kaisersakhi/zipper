@@ -12,8 +12,11 @@ export default function AppLayout({ title, children }: { title: string; children
             <header className="border-b border-[#1b1b18]/10 bg-white">
                 <nav className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3 text-sm">
                     <div className="flex items-center gap-4">
-                        <Link href="/dashboard" className="font-medium">
+                        <Link href="/projects" className="font-medium">
                             {props.name}
+                        </Link>
+                        <Link href="/projects" className="text-[#706f6c] hover:text-[#1b1b18]">
+                            Projects
                         </Link>
                         {user?.admin && (
                             <Link href="/admin/invitations" className="text-[#706f6c] hover:text-[#1b1b18]">

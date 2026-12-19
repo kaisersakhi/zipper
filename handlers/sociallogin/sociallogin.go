@@ -48,7 +48,7 @@ func Callback(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return auth.RedirectIntended("/dashboard")
+	return auth.RedirectIntended("/projects")
 }
 
 func refuse(r *web.Request, message string) *web.Response {

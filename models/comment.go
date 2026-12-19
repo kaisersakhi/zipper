@@ -20,7 +20,7 @@ type Comment struct {
 	model.Model
 
 	ID             int64         `json:"id"`
-	OperationID    string        `json:"operation_id"`
+	OperationID    int64         `json:"-"`
 	AuthorRole     Role          `json:"author_role"`
 	Kind           CommentKind   `json:"kind"`
 	Body           string        `json:"body"`

@@ -33,7 +33,7 @@ func googleProfile(email string) *social.Profile {
 func signIn(t *testing.T, client *laraveltest.Client, email string) {
 	t.Helper()
 
-	client.FakeSocial(social.Google, googleProfile(email)).Get("/auth/google/callback").AssertRedirect("/dashboard")
+	client.FakeSocial(social.Google, googleProfile(email)).Get("/auth/google/callback").AssertRedirect("/projects")
 }
 
 func TestGuestsAreSentToTheLoginPage(t *testing.T) {
@@ -49,7 +49,7 @@ func TestAnInvitedGoogleAccountSignsUp(t *testing.T) {
 
 	signIn(t, client, "Kai@Gmail.com")
 
-	client.Get("/dashboard").AssertOK()
+	client.Get("/projects").AssertOK()
 	client.AssertDatabaseHas("users", db.Values{"email": "kai@gmail.com", "provider": "google", "provider_id": "google-Kai@Gmail.com"})
 	client.AssertDatabaseMissing("invitations", db.Values{"email": "kai@gmail.com", "accepted_at": nil})
 }
@@ -124,7 +124,7 @@ func TestRemovingAnInvitationSignsThatPersonOut(t *testing.T) {
 	member := invite(t, client, "member@gmail.com", false)
 
 	signIn(t, client, "member@gmail.com")
-	client.Get("/dashboard").AssertOK()
+	client.Get("/projects").AssertOK()
 
 	if err := model.Delete(client.Context(), &member); err != nil {
 		t.Fatal(err)

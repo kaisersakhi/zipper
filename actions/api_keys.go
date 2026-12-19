@@ -11,11 +11,11 @@ import (
 	"app/models"
 )
 
-// CreateAPIKey stores a new key and returns its token, which is shown only
+// CreateAPIKey stores a new key for one of a project's agents and returns its token, which is shown only
 // once because the database keeps just its hash.
-func CreateAPIKey(ctx context.Context, name string, role models.Role) (models.APIKey, string, error) {
+func CreateAPIKey(ctx context.Context, project *models.Project, name string, role models.Role) (models.APIKey, string, error) {
 	token := "zk_" + rand.Text()
-	key := models.APIKey{Name: name, Role: role, KeyHash: hashToken(token)}
+	key := models.APIKey{ProjectID: project.ID, Name: name, Role: role, KeyHash: hashToken(token)}
 
 	if err := model.Create(ctx, &key); err != nil {
 		return models.APIKey{}, "", err
@@ -25,7 +25,7 @@ func CreateAPIKey(ctx context.Context, name string, role models.Role) (models.AP
 }
 
 func FindAPIKey(ctx context.Context, token string) (models.APIKey, error) {
-	return model.Query[models.APIKey]().WhereEq("key_hash", hashToken(token)).First(ctx)
+	return model.Query[models.APIKey]().With("project").WhereEq("key_hash", hashToken(token)).First(ctx)
 }
 
 func hashToken(token string) string {

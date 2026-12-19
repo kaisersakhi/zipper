@@ -8,8 +8,10 @@ import (
 
 func createOperationsTable(ctx context.Context) error {
 	return schema.Create(ctx, "operations", func(table *schema.Blueprint) {
-		table.String("id").Primary()
-		table.String("status").Index()
+		table.ID()
+		table.ForeignID("project_id").Constrained().CascadeOnDelete()
+		table.String("key")
+		table.String("status")
 		table.String("method").Nullable()
 		table.String("path").Nullable()
 		table.String("summary")
@@ -21,6 +23,8 @@ func createOperationsTable(ctx context.Context) error {
 		table.String("source")
 		table.Timestamps()
 
+		table.Unique("project_id", "key")
+		table.Index("project_id", "status")
 		table.Index("fields").Algorithm("gin")
 	})
 }

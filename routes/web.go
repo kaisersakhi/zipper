@@ -8,8 +8,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"app/handlers/dashboard"
 	"app/handlers/invitations"
+	"app/handlers/operations"
+	"app/handlers/projects"
 	"app/handlers/sessions"
 	"app/handlers/sociallogin"
 	"app/handlers/welcome"
@@ -25,8 +26,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
-		route.Get("/dashboard", dashboard.Show).Name("dashboard")
+		route.Get("/dashboard", func(*web.Request) *web.Response { return web.RedirectRoute("projects.index") }).Name("dashboard")
 		route.Post("/logout", sessions.Destroy).Name("logout")
+
+		route.Get("/projects", projects.Index).Name("projects.index")
+		route.Post("/projects", projects.Store).Name("projects.store")
+		route.Get("/projects/{project}", projects.Show).Name("projects.show")
+		route.Get("/projects/{project}/operations/{operation}", operations.Show).Name("operations.show")
 
 		route.Get("/admin/invitations", invitations.Index).Name("invitations.index")
 		route.Post("/admin/invitations", invitations.Store).Name("invitations.store")

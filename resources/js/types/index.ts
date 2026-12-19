@@ -10,3 +10,42 @@ export interface SharedProps {
     auth: { user: User | null };
     [key: string]: unknown;
 }
+
+export type Status = 'requested' | 'needs_frontend' | 'needs_decision' | 'agreed' | 'building' | 'done';
+
+export interface Project {
+    id: number;
+    name: string;
+    slug: string;
+    operations_count?: number;
+}
+
+export interface OperationEntry {
+    id: string;
+    status: Status;
+    method: string | null;
+    path: string | null;
+    summary: string;
+    fields: string[];
+    updated_at: string;
+}
+
+export interface Operation extends Omit<OperationEntry, 'fields'> {
+    context: string;
+    request_schema: unknown;
+    response_schema: unknown;
+    example_response: unknown;
+    fields: string[];
+    source: 'proposed' | 'spec';
+    created_at: string;
+}
+
+export interface Comment {
+    id: number;
+    author_role: 'frontend' | 'backend' | 'human';
+    kind: 'comment' | 'proposal';
+    body: string;
+    status: Status | null;
+    proposed_schema: unknown;
+    created_at: string;
+}
