@@ -30,6 +30,10 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// The app runs behind Dokploy's Traefik, which terminates HTTPS; trusting
+			// the calling proxy keeps generated URLs, like Google's callback, on https...
+			m.Proxies = []string{"*"}
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{

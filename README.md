@@ -251,6 +251,37 @@ claude mcp add --transport http zipper http://localhost:8000/api/mcp \
 
 Each agent should start its session by calling `list_my_queue`.
 
+## Deploying with Docker
+
+The `Dockerfile` builds the frontend assets, compiles the app into one static binary, and copies both into a small Alpine image that runs as a non-root user. The app listens on port **7790**. Each time the container starts, it runs the migrations before it serves requests, so a new version never runs against an old schema.
+
+To host it on Dokploy:
+
+1. Create an application from this repository with the **Dockerfile** build type.
+2. Set these environment variables:
+
+    ```ini
+    APP_KEY=base64:...        # generate with: laravel key:generate --show
+    APP_URL=https://zipper.example.com
+    DATABASE_URL=postgres://user:password@host:5432/zipper
+    GOOGLE_CLIENT_ID=
+    GOOGLE_CLIENT_SECRET=
+    ```
+
+    The image already sets `APP_ENV=production`, `APP_DEBUG=false`, and the port. In production the app only answers requests for the host in `APP_URL`, so it must match your domain exactly.
+
+3. Add your domain with container port **7790**, and turn on HTTPS.
+4. In the Google Cloud console, add `https://<your domain>/auth/google/callback` as an authorized redirect URI.
+5. After the first deploy, add the first admin from the container's terminal in Dokploy:
+
+    ```sh
+    ./app invitations:create you@gmail.com --admin
+    ```
+
+    API keys for agents are created the same way, with `./app api-keys:create`.
+
+The app trusts the proxy that calls it, which on Dokploy is Traefik. That matters because Traefik handles HTTPS: without trusting it, the app would think every request arrived over plain HTTP and would build `http://` URLs, so Google would reject the sign-in callback.
+
 ## Development
 
 | Task | Command |
