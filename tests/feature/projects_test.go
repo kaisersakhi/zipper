@@ -1,12 +1,15 @@
 package feature_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
 
+	"app/actions"
 	"app/models"
 	"app/tests"
 )
@@ -82,4 +85,88 @@ func TestGuestsCannotSeeProjects(t *testing.T) {
 
 	client.Get("/projects").AssertRedirect("/login")
 	client.Get("/projects/shop/operations/orders.show").AssertRedirect("/login")
+}
+
+func TestTheAppIsNamedZipper(t *testing.T) {
+	client := tests.New(t)
+	invite(t, client, "member@gmail.com", false)
+	signIn(t, client, "member@gmail.com")
+
+	client.Get("/projects").AssertOK().AssertProp("name", "Zipper")
+}
+
+func TestAMemberCreatesAKeyAndGetsItsTokenOnce(t *testing.T) {
+	client := tests.New(t)
+	shop(t, client)
+	invite(t, client, "member@gmail.com", false)
+	signIn(t, client, "member@gmail.com")
+
+	page := client.Post("/projects/shop/api-keys", url.Values{"name": {"Kai's frontend"}, "role": {"frontend"}}).
+		AssertRedirect("/projects/shop/agents").
+		AssertInertia("Projects/Agents").
+		AssertProp("keys.0.name", "Kai's frontend").
+		AssertProp("keys.0.created_by.email", "member@gmail.com").
+		AssertPropMissing("keys.0.key_hash").
+		AssertFlash("new_key.role", "frontend")
+	token := page.Flash[string]("new_key.token")
+	if mcpURL := page.Prop[string]("mcp_url"); !strings.HasSuffix(mcpURL, "/api/mcp") {
+		t.Errorf("mcp_url = %q, want it to end in /api/mcp", mcpURL)
+	}
+
+	agent := client.WithToken(token)
+	if result, _ := call(t, agent, "list_my_queue", nil); result["project"] != "shop" {
+		t.Errorf("the new key's queue = %v, want the shop project", result)
+	}
+	client.AssertDatabaseMissing("api_keys", db.Values{"name": "Kai's frontend", "last_used_at": nil})
+
+	if again := client.Get("/projects/shop/agents").AssertOK(); strings.Contains(again.Body, token) {
+		t.Error("the token was shown a second time")
+	}
+}
+
+func TestKeysNeedAnAgentSideAndAUniqueName(t *testing.T) {
+	client := tests.New(t)
+	shop(t, client)
+	invite(t, client, "member@gmail.com", false)
+	signIn(t, client, "member@gmail.com")
+
+	client.Post("/projects/shop/api-keys", url.Values{"name": {"Agent"}, "role": {"human"}}).AssertInvalid("role")
+	client.Post("/projects/shop/api-keys", url.Values{"name": {"Agent"}, "role": {"backend"}}).AssertRedirect("/projects/shop/agents")
+	client.Post("/projects/shop/api-keys", url.Values{"name": {"Agent"}, "role": {"frontend"}}).AssertInvalid("name")
+
+	client.AssertDatabaseCount("api_keys", 1)
+}
+
+func TestOnlyTheCreatorOrAnAdminRevokesAKey(t *testing.T) {
+	client := tests.New(t)
+	project := shop(t, client)
+	invite(t, client, "admin@gmail.com", true)
+	invite(t, client, "member@gmail.com", false)
+	key, _, err := actions.CreateAPIKey(client.Context(), &project, "console key", models.Backend, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	signIn(t, client, "member@gmail.com")
+	client.Delete(fmt.Sprintf("/projects/shop/api-keys/%d", key.ID)).AssertForbidden()
+	client.Post("/logout", nil)
+
+	signIn(t, client, "admin@gmail.com")
+	client.Delete(fmt.Sprintf("/projects/shop/api-keys/%d", key.ID)).AssertRedirect("/projects/shop/agents")
+	client.AssertModelMissing(&key)
+}
+
+func TestARevokedKeyCanNoLongerConnect(t *testing.T) {
+	client := tests.New(t)
+	project := shop(t, client)
+	_, token, err := actions.CreateAPIKey(client.Context(), &project, "temp", models.Frontend, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table("api_keys").WhereEq("name", "temp").Delete(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithToken(token).PostJSON("/api/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "ping"}).
+		AssertStatus(http.StatusUnauthorized)
 }

@@ -70,7 +70,7 @@ func agent(t *testing.T, client *laraveltest.Client, role models.Role) *laravelt
 func agentIn(t *testing.T, client *laraveltest.Client, project models.Project, role models.Role) *laraveltest.Client {
 	t.Helper()
 
-	_, token, err := actions.CreateAPIKey(client.Context(), &project, string(role)+"-agent", role)
+	_, token, err := actions.CreateAPIKey(client.Context(), &project, string(role)+"-agent", role, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

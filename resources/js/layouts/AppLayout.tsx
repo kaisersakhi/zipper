@@ -1,52 +1,91 @@
-import { Link, usePage } from '@inertiajs/react';
-import type { ReactNode } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import { LogOutIcon } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
+import { toast } from 'sonner';
 
+import { Wordmark } from '@/components/ZipperMark';
+import { Button } from '@/components/ui/button';
+import { Toaster } from '@/components/ui/sonner';
+import { cn } from '@/lib/utils';
 import type { SharedProps } from '@/types';
 
-export default function AppLayout({ title, children }: { title: string; children: ReactNode }) {
-    const { props, flash } = usePage<SharedProps>();
+interface Props {
+    title: string;
+    heading?: ReactNode;
+    description?: ReactNode;
+    actions?: ReactNode;
+    above?: ReactNode;
+    children: ReactNode;
+}
+
+export default function AppLayout({ title, heading, description, actions, above, children }: Props) {
+    const { props, flash, url } = usePage<SharedProps>();
     const user = props.auth.user;
 
+    useEffect(() => {
+        if (typeof flash.success === 'string') {
+            toast.success(flash.success);
+        }
+    }, [flash]);
+
     return (
-        <div className="min-h-screen bg-[#FDFDFC] text-[#1b1b18]">
-            <header className="border-b border-[#1b1b18]/10 bg-white">
-                <nav className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3 text-sm">
-                    <div className="flex items-center gap-4">
-                        <Link href="/projects" className="font-medium">
-                            {props.name}
-                        </Link>
-                        <Link href="/projects" className="text-[#706f6c] hover:text-[#1b1b18]">
+        <div className="min-h-screen">
+            <Head title={title} />
+            <header className="border-b bg-card">
+                <nav className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6 text-sm">
+                    <Link href="/projects" aria-label={`${props.name} home`}>
+                        <Wordmark name={props.name} />
+                    </Link>
+                    <div className="flex items-center gap-1">
+                        <NavLink href="/projects" active={url.startsWith('/projects')}>
                             Projects
-                        </Link>
+                        </NavLink>
                         {user?.admin && (
-                            <Link href="/admin/invitations" className="text-[#706f6c] hover:text-[#1b1b18]">
+                            <NavLink href="/admin/invitations" active={url.startsWith('/admin')}>
                                 Invite list
-                            </Link>
+                            </NavLink>
                         )}
                     </div>
                     {user && (
-                        <div className="flex items-center gap-4 text-[#706f6c]">
-                            <span>{user.email}</span>
-                            <Link href="/logout" method="post" as="button" className="hover:text-[#1b1b18]">
-                                Sign out
-                            </Link>
+                        <div className="ml-auto flex items-center gap-3 text-muted-foreground">
+                            <span className="hidden sm:inline">{user.email}</span>
+                            <Button variant="ghost" size="sm" asChild>
+                                <Link href="/logout" method="post" as="button">
+                                    <LogOutIcon />
+                                    Sign out
+                                </Link>
+                            </Button>
                         </div>
                     )}
                 </nav>
             </header>
 
-            <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-10">
-                <h1 className="text-xl font-medium">{title}</h1>
-                {typeof flash.success === 'string' && (
-                    <p
-                        role="status"
-                        className="rounded-md border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800"
-                    >
-                        {flash.success}
-                    </p>
-                )}
+            <main className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10">
+                {above}
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div className="flex max-w-2xl flex-col gap-1.5">
+                        <h1 className="text-2xl font-semibold tracking-tight">{heading ?? title}</h1>
+                        {description && <p className="text-muted-foreground">{description}</p>}
+                    </div>
+                    {actions}
+                </div>
                 {children}
             </main>
+            <Toaster position="bottom-right" />
         </div>
+    );
+}
+
+function NavLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+    return (
+        <Link
+            href={href}
+            className={cn(
+                'rounded-md px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground',
+                active && 'bg-secondary text-foreground',
+            )}
+        >
+            {children}
+        </Link>
     );
 }

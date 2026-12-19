@@ -166,3 +166,9 @@ func adminUserID(t *testing.T, client *laraveltest.Client) int64 {
 
 	return id
 }
+
+func TestTheHomePageLeadsIntoTheApp(t *testing.T) {
+	client := tests.New(t)
+
+	client.Get("/").AssertRedirect("/projects")
+}

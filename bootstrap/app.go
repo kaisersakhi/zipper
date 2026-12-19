@@ -55,8 +55,13 @@ func Options() laravel.Options {
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
 
-		Services: laravel.BuildServices(services.New),
+		Services:  laravel.BuildServices(services.New),
+		Configure: configure,
 	}
+}
+
+func configure(cfg *config.Config, env *config.Env) {
+	cfg.App.Name = env.String("APP_NAME", "Zipper")
 }
 
 func share(r *web.Request) (inertia.Props, error) {

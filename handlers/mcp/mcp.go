@@ -37,8 +37,15 @@ func Key(r *web.Request) (*models.APIKey, error) {
 	}
 
 	key, err := actions.FindAPIKey(r, token)
+	if err != nil {
+		return auth.Found(&key, err)
+	}
 
-	return auth.Found(&key, err)
+	if err := actions.TouchAPIKey(r, &key); err != nil {
+		return nil, err
+	}
+
+	return &key, nil
 }
 
 func Store(r *web.Request) *web.Response {

@@ -42,7 +42,7 @@ func (*CreateAPIKey) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	_, token, err := actions.CreateAPIKey(ctx, &project, name, role)
+	_, token, err := actions.CreateAPIKey(ctx, &project, name, role, nil)
 	if err != nil {
 		return fmt.Errorf("create api key: %w", err)
 	}

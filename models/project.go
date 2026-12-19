@@ -20,6 +20,7 @@ type Project struct {
 
 	Operations      []Operation `json:"operations,omitzero" model:"has_many"`
 	OperationsCount *int        `json:"operations_count,omitzero" model:"count"`
+	APIKeys         []APIKey    `json:"api_keys,omitzero" model:"has_many"`
 }
 
 func (Project) RouteKeyName() string { return "slug" }

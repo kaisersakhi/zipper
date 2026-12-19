@@ -2,6 +2,7 @@ package projects
 
 import (
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -68,4 +69,23 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Projects/Show", inertia.Props{"project": project, "operations": entries})
+}
+
+// Agents shows a project's API keys and how to connect an agent with one.
+func Agents(r *web.Request) *web.Response {
+	project, err := model.FromRoute[models.Project](r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	keys, err := model.Related[models.APIKey](&project).With("created_by").OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("Projects/Agents", inertia.Props{
+		"project": project,
+		"keys":    keys,
+		"mcp_url": config.From(r).App.URL + "/api/mcp",
+	})
 }

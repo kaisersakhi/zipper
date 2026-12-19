@@ -1,14 +1,87 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
 
 @source '../js';
-
 @source not '../../storage';
 
-@source inline("flex items-center justify-between gap-1 rounded-md border border-gray-200 border-gray-300 border-gray-900 bg-gray-900 hover:bg-gray-50 px-3 py-1.5 text-sm text-white text-gray-400 text-gray-700");
+/*
+ * Colors carry meaning: each status is colored by the side whose turn it is,
+ * so a glance at any list says who must act next.
+ */
+:root {
+    --radius: 0.5rem;
 
-@theme {
-    --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --background: #f3f4f1;
+    --foreground: #172230;
+    --card: #ffffff;
+    --card-foreground: #172230;
+    --popover: #ffffff;
+    --popover-foreground: #172230;
+    --primary: #172230;
+    --primary-foreground: #f8f9f6;
+    --secondary: #e8eae5;
+    --secondary-foreground: #172230;
+    --muted: #e8eae5;
+    --muted-foreground: #5a6575;
+    --accent: #eceee9;
+    --accent-foreground: #172230;
+    --destructive: #b42318;
+    --border: #dcdfd8;
+    --input: #cfd3cb;
+    --ring: #172230;
+
+    --side-frontend: #0e7c74;
+    --side-backend: #7046b0;
+    --side-human: #b7791f;
+    --side-done: #4b6b57;
+}
+
+@theme inline {
+    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --radius-sm: calc(var(--radius) - 3px);
+    --radius-md: calc(var(--radius) - 1px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-frontend: var(--side-frontend);
+    --color-backend: var(--side-backend);
+    --color-human: var(--side-human);
+    --color-done: var(--side-done);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/40;
+    }
+
+    body {
+        @apply bg-background font-sans text-foreground;
+        font-feature-settings: 'ss02';
+    }
 }

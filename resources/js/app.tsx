@@ -3,7 +3,8 @@ import { createInertiaApp } from '@inertiajs/react';
 
 void createInertiaApp({
     serverHead: true,
+    title: (title) => (title ? `${title} - Zipper` : 'Zipper'),
     progress: {
-        color: '#F53003',
+        color: '#7046b0',
     },
 });

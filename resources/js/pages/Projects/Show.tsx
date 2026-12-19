@@ -1,114 +1,173 @@
-import { Link } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { SearchIcon } from 'lucide-react';
+import { useState } from 'react';
 
-import StatusBadge, { statusLabels } from '@/components/StatusBadge';
+import BackLink from '@/components/BackLink';
+import ProjectTabs from '@/components/ProjectTabs';
+import StatusBadge, { SideDot, sideLabels, sideOf, type Side } from '@/components/StatusBadge';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/AppLayout';
-import type { OperationEntry, Project, Status } from '@/types';
+import { cn } from '@/lib/utils';
+import type { OperationEntry, Project } from '@/types';
 
 interface Props {
     project: Project;
     operations: OperationEntry[];
 }
 
+const sides: Side[] = ['frontend', 'backend', 'human', 'done'];
+
 export default function ProjectsShow({ project, operations }: Props) {
-    const [status, setStatus] = useState<Status | 'all'>('all');
+    const [side, setSide] = useState<Side | 'all'>('all');
     const [search, setSearch] = useState('');
 
     const needle = search.trim().toLowerCase();
     const visible = operations.filter(
         (op) =>
-            (status === 'all' || op.status === status) &&
+            (side === 'all' || sideOf(op.status) === side) &&
             (needle === '' ||
                 op.id.includes(needle) ||
                 op.summary.toLowerCase().includes(needle) ||
+                (op.path ?? '').toLowerCase().includes(needle) ||
                 op.fields.some((field) => field.includes(needle))),
     );
 
-    const counts = operations.reduce<Partial<Record<Status, number>>>(
-        (all, op) => ({ ...all, [op.status]: (all[op.status] ?? 0) + 1 }),
-        {},
+    const counts = operations.reduce<Record<Side, number>>(
+        (all, op) => ({ ...all, [sideOf(op.status)]: all[sideOf(op.status)] + 1 }),
+        { frontend: 0, backend: 0, human: 0, done: 0 },
     );
 
-    return (
-        <AppLayout title={project.name}>
-            <p className="text-sm text-[#706f6c]">
-                Connect an agent with a key made by{' '}
-                <code className="rounded bg-[#1b1b18]/5 px-1">
-                    laravel api-keys:create NAME frontend|backend {project.slug}
-                </code>
-            </p>
+    const ticketUrl = (op: OperationEntry) => `/projects/${project.slug}/operations/${op.id}`;
 
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-                <FilterButton active={status === 'all'} onClick={() => setStatus('all')}>
-                    All {operations.length}
-                </FilterButton>
-                {(Object.keys(statusLabels) as Status[]).map((s) => (
-                    <FilterButton key={s} active={status === s} onClick={() => setStatus(s)}>
-                        {statusLabels[s]} {counts[s] ?? 0}
+    return (
+        <AppLayout
+            title={project.name}
+            above={<BackLink href="/projects">Projects</BackLink>}
+            description="Every operation the agents have asked for or built, and whose turn it is."
+        >
+            <ProjectTabs project={project} current="tickets" />
+
+            <div className="flex flex-wrap items-center gap-3">
+                <div
+                    role="group"
+                    aria-label="Filter by whose turn it is"
+                    className="flex flex-wrap gap-1 rounded-lg border bg-card p-1 text-sm"
+                >
+                    <FilterButton active={side === 'all'} onClick={() => setSide('all')}>
+                        All <Count>{operations.length}</Count>
                     </FilterButton>
-                ))}
-                <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search id, summary or field"
-                    aria-label="Search tickets"
-                    className="ml-auto rounded-md border border-[#1b1b18]/20 px-3 py-1.5"
-                />
+                    {sides.map((s) => (
+                        <FilterButton key={s} active={side === s} onClick={() => setSide(s)}>
+                            <SideDot side={s} />
+                            {s === 'human' || s === 'done'
+                                ? sideLabels[s]
+                                : `Waiting on ${sideLabels[s].toLowerCase()}`}
+                            <Count>{counts[s]}</Count>
+                        </FilterButton>
+                    ))}
+                </div>
+                <div className="relative ml-auto w-full sm:w-72">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                        type="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search id, path, summary or field"
+                        aria-label="Search tickets"
+                        className="bg-card pl-9"
+                    />
+                </div>
             </div>
 
-            {visible.length === 0 ? (
-                <p className="text-sm text-[#706f6c]">No tickets match.</p>
+            {operations.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+                    No tickets yet. Connect a frontend agent from the{' '}
+                    <Link
+                        href={`/projects/${project.slug}/agents`}
+                        className="text-foreground underline underline-offset-4"
+                    >
+                        Agents
+                    </Link>{' '}
+                    tab, and its requests will appear here.
+                </div>
+            ) : visible.length === 0 ? (
+                <p className="text-muted-foreground">No tickets match this filter.</p>
             ) : (
-                <table className="w-full text-left text-sm">
-                    <thead className="text-[#706f6c]">
-                        <tr className="border-b border-[#1b1b18]/10">
-                            <th className="py-2 font-normal">Operation</th>
-                            <th className="py-2 font-normal">Endpoint</th>
-                            <th className="py-2 font-normal">Summary</th>
-                            <th className="py-2 font-normal">Status</th>
-                            <th className="py-2 font-normal">Updated</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {visible.map((op) => (
-                            <tr key={op.id} className="border-b border-[#1b1b18]/10 align-top">
-                                <td className="py-2 pr-3">
-                                    <Link
-                                        href={`/projects/${project.slug}/operations/${op.id}`}
-                                        className="font-mono font-medium underline-offset-4 hover:underline"
-                                    >
-                                        {op.id}
-                                    </Link>
-                                </td>
-                                <td className="py-2 pr-3 font-mono text-xs text-[#706f6c]">
-                                    {op.method && op.path ? `${op.method} ${op.path}` : '—'}
-                                </td>
-                                <td className="py-2 pr-3">{op.summary}</td>
-                                <td className="py-2 pr-3">
-                                    <StatusBadge status={op.status} />
-                                </td>
-                                <td className="py-2 whitespace-nowrap text-[#706f6c]">
-                                    {new Date(op.updated_at).toLocaleDateString()}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="pl-5">Operation</TableHead>
+                                <TableHead>Summary</TableHead>
+                                <TableHead>Status</TableHead>
+                                <TableHead className="pr-5 text-right">Updated</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {visible.map((op) => (
+                                <TableRow
+                                    key={op.id}
+                                    className="cursor-pointer"
+                                    onClick={() => router.visit(ticketUrl(op))}
+                                >
+                                    <TableCell className="py-3 pl-5 align-top">
+                                        <Link
+                                            href={ticketUrl(op)}
+                                            className="font-mono text-sm font-medium hover:underline"
+                                        >
+                                            {op.id}
+                                        </Link>
+                                        <div className="font-mono text-xs text-muted-foreground">
+                                            {op.method && op.path ? `${op.method} ${op.path}` : 'No endpoint yet'}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="max-w-md py-3 align-top whitespace-normal">
+                                        {op.summary}
+                                    </TableCell>
+                                    <TableCell className="py-3 align-top">
+                                        <StatusBadge status={op.status} />
+                                    </TableCell>
+                                    <TableCell className="py-3 pr-5 text-right align-top text-muted-foreground">
+                                        {new Date(op.updated_at).toLocaleDateString(undefined, {
+                                            month: 'short',
+                                            day: 'numeric',
+                                        })}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </div>
             )}
         </AppLayout>
     );
 }
 
-function FilterButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+function FilterButton({
+    active,
+    onClick,
+    children,
+}: {
+    active: boolean;
+    onClick: () => void;
+    children: React.ReactNode;
+}) {
     return (
         <button
             type="button"
             onClick={onClick}
             aria-pressed={active}
-            className={`rounded-full border px-3 py-1 ${active ? 'border-[#1b1b18] bg-[#1b1b18] text-white' : 'border-[#1b1b18]/20 hover:bg-[#1b1b18]/5'}`}
+            className={cn(
+                'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground',
+                active && 'bg-primary text-primary-foreground hover:text-primary-foreground',
+            )}
         >
             {children}
         </button>
     );
+}
+
+function Count({ children }: { children: number }) {
+    return <span className="tabular-nums opacity-70">{children}</span>;
 }

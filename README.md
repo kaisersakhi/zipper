@@ -235,21 +235,19 @@ If the `laravel` command is not installed, `go run . <command>` does the same th
 
 ## Connecting an agent
 
-Create a key for each agent in a project. The token is printed once, because only its hash is stored:
+Open a project, go to its **Agents** tab, and create a key: give it a name and pick the side the agent plays, frontend or backend. The page then shows a prompt to paste into the agent working in that repository. The prompt carries the key, the MCP address and the project's name, and tells the agent to:
+
+1. register the Zipper MCP server in its local, uncommitted configuration (for Claude Code, by running `claude mcp add`);
+2. add a short section to the repository's `CLAUDE.md` or `AGENTS.md`, so every future session follows the workflow for its side;
+3. call `list_my_queue` to confirm the connection works.
+
+The key is shown only once, because only its hash is stored. Whoever created a key, or an admin, can revoke it from the same tab, and an agent using a revoked key loses access immediately. The tab also shows when each key was last used.
+
+Keys can also be created from the console, which prints the token once:
 
 ```sh
 laravel api-keys:create frontend-agent frontend shop
-laravel api-keys:create backend-agent backend shop
 ```
-
-Then register the server with each agent. For Claude Code:
-
-```sh
-claude mcp add --transport http zipper http://localhost:8000/api/mcp \
-    --header "Authorization: Bearer <token>"
-```
-
-Each agent should start its session by calling `list_my_queue`.
 
 ## Deploying with Docker
 
@@ -301,11 +299,11 @@ The feature tests render real pages, and a page can only render once it is in th
 | `actions/` | The workflow rules: requesting, commenting, accepting, queues, search, projects, API keys, sign-in |
 | `models/` | Models, statuses, roles, and the policies that decide who may do what |
 | `handlers/mcp/` | The MCP endpoint and its tool definitions |
-| `handlers/projects/`, `handlers/operations/` | The pages for browsing projects and tickets |
+| `handlers/projects/`, `handlers/operations/`, `handlers/apikeys/` | The pages for projects, tickets and agent keys |
 | `handlers/invitations/`, `handlers/sociallogin/`, `handlers/sessions/` | The invite list, Google sign-in, and sign-out |
 | `commands/` | `api-keys:create` and `invitations:create` |
 | `database/migrations/` | The schema |
-| `resources/js/pages/` | The React pages |
+| `resources/js/pages/` | The React pages, built with [shadcn/ui](https://ui.shadcn.com) components in `resources/js/components/ui/` |
 | `tests/feature/` | Feature tests for the MCP tools, sign-in, and the project pages |
 
 ## Roadmap

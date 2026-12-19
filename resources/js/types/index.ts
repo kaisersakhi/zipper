@@ -49,3 +49,15 @@ export interface Comment {
     proposed_schema: unknown;
     created_at: string;
 }
+
+export type AgentRole = 'frontend' | 'backend';
+
+export interface APIKey {
+    id: number;
+    name: string;
+    role: AgentRole | 'human';
+    last_used_at: string | null;
+    created_at: string;
+    created_by_id: number | null;
+    created_by?: User | null;
+}
