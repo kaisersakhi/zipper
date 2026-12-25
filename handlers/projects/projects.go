@@ -23,7 +23,7 @@ func (f *NewProject) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	projects, err := model.Query[models.Project]().WithCount("operations").OrderBy("name").Get(r)
+	projects, err := actions.ProjectsWithProgress(r)
 	if err != nil {
 		return web.Fail(err)
 	}

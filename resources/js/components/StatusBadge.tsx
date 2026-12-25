@@ -3,20 +3,23 @@ import type { Status } from '@/types';
 
 export type Side = 'frontend' | 'backend' | 'human' | 'done';
 
+/** Each label says who acts next and what they do, rather than naming the workflow state. */
 export const statusLabels: Record<Status, string> = {
-    requested: 'Requested',
-    needs_frontend: 'Needs frontend',
-    needs_decision: 'Needs decision',
-    agreed: 'Agreed',
-    building: 'Building',
+    requested: 'Backend to review',
+    needs_frontend: 'Frontend to answer',
+    needs_decision: 'Needs a decision',
+    agreed: 'Backend to build',
+    building: 'Being built',
     done: 'Done',
 };
 
-export const sideLabels: Record<Side, string> = {
-    frontend: 'Frontend',
-    backend: 'Backend',
-    human: 'Decision',
-    done: 'Done',
+export const nextSteps: Record<Status, string> = {
+    requested: 'The backend agent reads the request, then either accepts it or asks a question.',
+    needs_frontend: 'The backend agent asked a question. The frontend agent answers it in the conversation below.',
+    needs_decision: 'The agents need a person to decide. Tell either agent your answer so it can carry on.',
+    agreed: 'Both sides agree on what this returns. The backend agent builds it next.',
+    building: 'The backend agent is building it now.',
+    done: 'It is built, so the frontend can call the real thing.',
 };
 
 /** The side whose turn a status is, which decides its color everywhere. */
@@ -59,7 +62,7 @@ export default function StatusBadge({ status }: { status: Status }) {
     return (
         <span
             className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
+                'inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-medium whitespace-nowrap',
                 tint[side],
             )}
         >

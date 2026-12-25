@@ -18,6 +18,9 @@ export interface Project {
     name: string;
     slug: string;
     operations_count?: number;
+    status_counts?: Partial<Record<Status, number>>;
+    last_change_at?: string;
+    created_at: string;
 }
 
 export interface OperationEntry {
@@ -27,6 +30,7 @@ export interface OperationEntry {
     path: string | null;
     summary: string;
     fields: string[];
+    created_at: string;
     updated_at: string;
 }
 
@@ -37,7 +41,6 @@ export interface Operation extends Omit<OperationEntry, 'fields'> {
     example_response: unknown;
     fields: string[];
     source: 'proposed' | 'spec';
-    created_at: string;
 }
 
 export interface Comment {

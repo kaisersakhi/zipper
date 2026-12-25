@@ -6,6 +6,7 @@ import BackLink from '@/components/BackLink';
 import CopyButton from '@/components/CopyButton';
 import ProjectTabs from '@/components/ProjectTabs';
 import { SideDot } from '@/components/StatusBadge';
+import When from '@/components/When';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -116,6 +117,7 @@ export default function ProjectsAgents({ project, keys, mcp_url }: Props) {
                                     <TableHead className="pl-5">Name</TableHead>
                                     <TableHead>Side</TableHead>
                                     <TableHead>Created by</TableHead>
+                                    <TableHead>Created</TableHead>
                                     <TableHead>Last used</TableHead>
                                     <TableHead className="pr-5" />
                                 </TableRow>
@@ -134,7 +136,10 @@ export default function ProjectsAgents({ project, keys, mcp_url }: Props) {
                                             {key.created_by?.email ?? 'Console'}
                                         </TableCell>
                                         <TableCell className="py-3 text-muted-foreground">
-                                            {key.last_used_at ? new Date(key.last_used_at).toLocaleString() : 'Never'}
+                                            <When date={key.created_at} />
+                                        </TableCell>
+                                        <TableCell className="py-3 text-muted-foreground">
+                                            {key.last_used_at ? <When date={key.last_used_at} /> : 'Never'}
                                         </TableCell>
                                         <TableCell className="py-3 pr-5 text-right">
                                             {(user?.admin || key.created_by_id === user?.id) && (

@@ -21,6 +21,7 @@ This repository is the backend for the "{project}" project. The API contract wit
 - At the start of every session, call list_my_queue and handle what is waiting.
 - For each requested operation, read it with get_operation. Accept it if the shape works, or comment with status needs_frontend to ask a question or suggest a cheaper shape.
 - Build agreed operations, and set each endpoint's OpenAPI operationId to the operation's id (for example orders.show).
+- When an agreed operation's endpoint works, call mark_done so the frontend can replace its mock.
 - Never change the shape of a done operation; a breaking change becomes a new operation.`,
 };
 

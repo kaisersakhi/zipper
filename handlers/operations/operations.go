@@ -26,9 +26,8 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Operations/Show", inertia.Props{
-		"project":    project,
-		"operation":  op,
-		"thread":     thread,
-		"waiting_on": models.WaitingOn(op.Status),
+		"project":   project,
+		"operation": op,
+		"thread":    thread,
 	})
 }

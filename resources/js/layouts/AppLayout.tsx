@@ -32,7 +32,7 @@ export default function AppLayout({ title, heading, description, actions, above,
         <div className="min-h-screen">
             <Head title={title} />
             <header className="border-b bg-card">
-                <nav className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-6 text-sm">
+                <nav className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 text-sm sm:gap-6 sm:px-6">
                     <Link href="/projects" aria-label={`${props.name} home`}>
                         <Wordmark name={props.name} />
                     </Link>
@@ -52,7 +52,7 @@ export default function AppLayout({ title, heading, description, actions, above,
                             <Button variant="ghost" size="sm" asChild>
                                 <Link href="/logout" method="post" as="button">
                                     <LogOutIcon />
-                                    Sign out
+                                    <span className="sr-only sm:not-sr-only">Sign out</span>
                                 </Link>
                             </Button>
                         </div>
@@ -60,7 +60,7 @@ export default function AppLayout({ title, heading, description, actions, above,
                 </nav>
             </header>
 
-            <main className="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-10">
+            <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
                 {above}
                 <div className="flex flex-wrap items-end justify-between gap-4">
                     <div className="flex max-w-2xl flex-col gap-1.5">
@@ -81,7 +81,7 @@ function NavLink({ href, active, children }: { href: string; active: boolean; ch
         <Link
             href={href}
             className={cn(
-                'rounded-md px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground',
+                'rounded-md px-2.5 py-1.5 whitespace-nowrap sm:px-3 text-muted-foreground transition-colors hover:text-foreground',
                 active && 'bg-secondary text-foreground',
             )}
         >

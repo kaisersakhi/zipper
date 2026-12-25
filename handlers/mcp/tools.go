@@ -26,7 +26,7 @@ Naming rules:
 Workflow:
 - Start every session with list_my_queue; it returns what is waiting on your role.
 - Frontend: before requesting anything, look it up with get_operation using the id the naming rules predict, then search_operations by response field or text, then read list_catalog. An operation in any status counts as existing. Only call request_operation when nothing fits, and give a realistic example_response so you can mock the screen right away.
-- Backend: for each requested operation, either accept it, or comment with status needs_frontend to ask the frontend a question.
+- Backend: for each requested operation, either accept it, or comment with status needs_frontend to ask the frontend a question. Build what you accepted, and call mark_done once the endpoint works in the real code.
 - Use comment to talk in an operation's thread; pass a status to hand the turn to the other side.
 - Once an operation is done, its shape is not reopened; a breaking change becomes a new operation.
 Every result includes a hint about what to do next.`
@@ -108,6 +108,13 @@ var tools = []tool{
 		InputSchema: object(map[string]any{"id": idProperty}, "id"),
 		roles:       []models.Role{models.Backend},
 		call:        accept,
+	},
+	{
+		Name:        "mark_done",
+		Description: "Report that an agreed operation is built and its endpoint works in the real code with the agreed shape. Moves it to done, which tells the frontend to replace its mock. This cannot be undone.",
+		InputSchema: object(map[string]any{"id": idProperty}, "id"),
+		roles:       []models.Role{models.Backend},
+		call:        markDone,
 	},
 }
 
@@ -294,7 +301,7 @@ func listMyQueue(r *web.Request, key *models.APIKey, _ jsontext.Value) (map[stri
 }
 
 var queueHints = map[models.Role]string{
-	models.Backend:  "Read each with get_operation. Accept a requested operation whose shape works, or comment with status needs_frontend to ask a question. Agreed operations are yours to build.",
+	models.Backend:  "Read each with get_operation. Accept a requested operation whose shape works, or comment with status needs_frontend to ask a question. Agreed operations are yours to build: call mark_done on each one whose endpoint already works.",
 	models.Frontend: "Operations in needs_frontend have a question for you in their thread: read it with get_operation and answer with comment and status requested. Done operations now exist in the real code: replace your mock with the real call.",
 	models.Human:    "These need a product decision. Read each thread with get_operation.",
 }
@@ -345,7 +352,24 @@ func accept(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]
 
 	return map[string]any{
 		"operation": op,
-		"hint":      "Agreed. Build it with this id as its OpenAPI operationId; it becomes done when the catalog syncs from the generated spec.",
+		"hint":      "Agreed. Build it with this id as its OpenAPI operationId; call mark_done when the endpoint works, so the frontend can replace its mock.",
+	}, nil
+}
+
+func markDone(r *web.Request, key *models.APIKey, raw jsontext.Value) (map[string]any, error) {
+	args, err := decode[idArgs](r, raw)
+	if err != nil {
+		return nil, err
+	}
+
+	op, err := actions.MarkDone(r, key.ProjectID, args.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	return map[string]any{
+		"operation": op,
+		"hint":      "Done. The frontend sees it in its queue and replaces its mock. Its shape is now fixed; a breaking change becomes a new operation.",
 	}, nil
 }
 

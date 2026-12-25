@@ -69,6 +69,8 @@ sequenceDiagram
     alt The shape works
         BE->>Z: accept("orders.show")
         Z-->>BE: agreed, build it
+        BE->>Z: mark_done("orders.show")
+        Note over FE: The operation appears in the frontend queue, so it replaces its mock
     else Something is unclear
         BE->>Z: comment(orders.show, question, status: needs_frontend)
         FE->>Z: list_my_queue()
@@ -92,6 +94,7 @@ stateDiagram-v2
 
     requested --> needs_decision: raise_decision (planned)
     needs_decision --> requested: a person decides (planned)
+    agreed --> done: backend calls mark_done
     agreed --> building: mark_building (planned)
     building --> done: sync_catalog finds it in the real spec (planned)
     done --> [*]
@@ -114,6 +117,7 @@ Every tool result includes a short `hint` about what to do next, and the server 
 | `list_my_queue()` | Operations waiting on the caller's role | yes | yes |
 | `comment(id, body, status?)` | Adds to the thread, and optionally hands the turn to the other side | yes | yes |
 | `accept(id)` | Agrees the proposed shape and moves it to `agreed` | no | yes |
+| `mark_done(id)` | Reports that an agreed operation is built and moves it to `done` | no | yes |
 
 The endpoint is `POST /api/mcp`. It speaks JSON-RPC over MCP's Streamable HTTP transport and answers each request with plain JSON, because no tool needs to stream.
 
@@ -296,7 +300,7 @@ The feature tests render real pages, and a page can only render once it is in th
 
 | Path | What lives there |
 | --- | --- |
-| `actions/` | The workflow rules: requesting, commenting, accepting, queues, search, projects, API keys, sign-in |
+| `actions/` | The workflow rules: requesting, commenting, accepting, marking done, queues, search, projects, API keys, sign-in |
 | `models/` | Models, statuses, roles, and the policies that decide who may do what |
 | `handlers/mcp/` | The MCP endpoint and its tool definitions |
 | `handlers/projects/`, `handlers/operations/`, `handlers/apikeys/` | The pages for projects, tickets and agent keys |
@@ -311,7 +315,7 @@ The feature tests render real pages, and a page can only render once it is in th
 The service is built in phases, and each phase is usable on its own.
 
 1. **Request queue.** Done: operations, comments, API keys with roles, the MCP endpoint, and the tools above. Projects, Google sign-in, the invite list, and the pages for browsing tickets were added on top.
-2. **Catalog sync.** Next: a `sync_catalog` tool that reads the main app's generated OpenAPI spec and marks matching operations `done` with their real schema, so the catalog cannot claim something exists when it does not.
+2. **Catalog sync.** Next: a `sync_catalog` tool that reads the main app's generated OpenAPI spec and marks matching operations `done` with their real schema, so the catalog cannot claim something exists when it does not. Until then, `mark_done` trusts the backend agent to report what it has built.
 3. **Screens.** Record which screens use each operation, so the backend can see which screens break if it changes a shape.
 4. **Decision page.** A page listing `needs_decision` items with their options and a recommendation, where one of us picks an answer and the decision is logged on the operation.
 5. **Mocks and contract checks.** Serve each unfinished operation's example response from a mock URL, and add a test in the main app that fails when a response drifts from the agreed schema.

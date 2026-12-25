@@ -146,12 +146,12 @@ func TestEachRoleSeesOnlyItsOwnTools(t *testing.T) {
 	}
 
 	frontendTools := names(agent(t, client, models.Frontend))
-	if slices.Contains(frontendTools, "accept") || !slices.Contains(frontendTools, "request_operation") {
+	if slices.Contains(frontendTools, "accept") || slices.Contains(frontendTools, "mark_done") || !slices.Contains(frontendTools, "request_operation") {
 		t.Errorf("frontend tools = %v", frontendTools)
 	}
 
 	backendTools := names(agent(t, client, models.Backend))
-	if !slices.Contains(backendTools, "accept") || slices.Contains(backendTools, "request_operation") {
+	if !slices.Contains(backendTools, "accept") || !slices.Contains(backendTools, "mark_done") || slices.Contains(backendTools, "request_operation") {
 		t.Errorf("backend tools = %v", backendTools)
 	}
 }
@@ -259,6 +259,54 @@ func TestOnlyARequestedOperationCanBeAccepted(t *testing.T) {
 	if !isError {
 		t.Fatal("an agreed operation was accepted again")
 	}
+}
+
+func TestTheBackendMarksAnAgreedOperationDoneAndTheFrontendIsTold(t *testing.T) {
+	client := tests.New(t)
+	frontend := agent(t, client, models.Frontend)
+	backend := agent(t, client, models.Backend)
+	call(t, frontend, "request_operation", ordersShow)
+	call(t, backend, "accept", map[string]any{"id": "orders.show"})
+	if ids := queueIDs(t, frontend); len(ids) != 0 {
+		t.Fatalf("frontend queue = %v, want it empty while the backend builds", ids)
+	}
+
+	if result, isError := call(t, backend, "mark_done", map[string]any{"id": "orders.show"}); isError {
+		t.Fatalf("mark_done = %v", result)
+	}
+
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "status": "done"})
+	client.AssertDatabaseHas("comments", db.Values{"author_role": "backend", "status": "done"})
+	if ids := queueIDs(t, backend); len(ids) != 0 {
+		t.Errorf("backend queue = %v, want the done operation gone", ids)
+	}
+	if ids := queueIDs(t, frontend); !slices.Equal(ids, []string{"orders.show"}) {
+		t.Errorf("frontend queue = %v, want the newly done orders.show", ids)
+	}
+}
+
+func TestOnlyAnAgreedOperationCanBeMarkedDone(t *testing.T) {
+	client := tests.New(t)
+	frontend := agent(t, client, models.Frontend)
+	backend := agent(t, client, models.Backend)
+	call(t, frontend, "request_operation", ordersShow)
+
+	if _, isError := call(t, backend, "mark_done", map[string]any{"id": "orders.show"}); !isError {
+		t.Error("a requested operation was marked done without being accepted")
+	}
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "status": "requested"})
+
+	call(t, backend, "accept", map[string]any{"id": "orders.show"})
+	if _, isError := call(t, frontend, "mark_done", map[string]any{"id": "orders.show"}); !isError {
+		t.Error("the frontend marked an operation done")
+	}
+	client.AssertDatabaseHas("operations", db.Values{"key": "orders.show", "status": "agreed"})
+
+	call(t, backend, "mark_done", map[string]any{"id": "orders.show"})
+	if _, isError := call(t, backend, "mark_done", map[string]any{"id": "orders.show"}); !isError {
+		t.Error("a done operation was marked done again")
+	}
+	client.AssertDatabaseCount("comments", 2)
 }
 
 func TestOperationsAreFoundByNestedFieldAndText(t *testing.T) {

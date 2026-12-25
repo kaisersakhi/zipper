@@ -67,11 +67,12 @@ type Entry struct {
 	Path      *string   `json:"path"`
 	Summary   string    `json:"summary"`
 	Fields    []string  `json:"fields"`
+	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (o Operation) Entry() Entry {
-	return Entry{ID: o.Key, Status: o.Status, Method: o.Method, Path: o.Path, Summary: o.Summary, Fields: o.Fields.V, UpdatedAt: o.UpdatedAt}
+	return Entry{ID: o.Key, Status: o.Status, Method: o.Method, Path: o.Path, Summary: o.Summary, Fields: o.Fields.V, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt}
 }
 
 func (Operation) RouteKeyName() string { return "key" }
@@ -95,7 +96,7 @@ func WaitingOn(status Status) Role {
 }
 
 // CanHandOver reports whether role may move an operation to status through a
-// comment. Only sync_catalog may set done, and accept owns agreed...
+// comment. accept owns agreed, and mark_done owns done...
 func CanHandOver(role Role, status Status) bool {
 	switch role {
 	case Frontend:

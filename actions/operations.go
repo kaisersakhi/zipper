@@ -98,6 +98,18 @@ func CommentOn(ctx context.Context, projectID int64, role models.Role, key, body
 
 // Accept agrees the proposed shape, which commits the backend to building it.
 func Accept(ctx context.Context, projectID int64, key string) (models.Operation, error) {
+	return advance(ctx, projectID, key, models.Requested, models.Agreed, "Accepted the proposed shape.")
+}
+
+// MarkDone records that the backend has built an agreed operation, which puts
+// it in the frontend's queue so the mock gets replaced.
+func MarkDone(ctx context.Context, projectID int64, key string) (models.Operation, error) {
+	return advance(ctx, projectID, key, models.Agreed, models.Done, "Built it. The real endpoint is ready to call.")
+}
+
+// advance moves an operation one step along the backend's side of the workflow
+// and records the step in its thread.
+func advance(ctx context.Context, projectID int64, key string, from, to models.Status, body string) (models.Operation, error) {
 	var op models.Operation
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
@@ -106,18 +118,17 @@ func Accept(ctx context.Context, projectID int64, key string) (models.Operation,
 			return err
 		}
 
-		if op.Status != models.Requested {
-			return Refusal(fmt.Sprintf("%s is %s; only a requested operation can be accepted.", op.Key, op.Status))
+		if op.Status != from {
+			return Refusal(fmt.Sprintf("%s is %s; only an operation that is %s can become %s.", op.Key, op.Status, from, to))
 		}
 
-		if err := model.Update(ctx, &op, db.Values{"status": models.Agreed}); err != nil {
+		if err := model.Update(ctx, &op, db.Values{"status": to}); err != nil {
 			return err
 		}
 
-		status := models.Agreed
-		accepted := models.Comment{OperationID: op.ID, AuthorRole: models.Backend, Kind: models.PlainComment, Body: "Accepted the proposed shape.", Status: &status}
+		step := models.Comment{OperationID: op.ID, AuthorRole: models.Backend, Kind: models.PlainComment, Body: body, Status: &to}
 
-		return model.Create(ctx, &accepted)
+		return model.Create(ctx, &step)
 	})
 
 	return op, err

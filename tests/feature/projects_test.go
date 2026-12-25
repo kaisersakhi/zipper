@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 
@@ -41,7 +42,11 @@ func TestAProjectListsEveryTicket(t *testing.T) {
 	invite(t, client, "member@gmail.com", false)
 	signIn(t, client, "member@gmail.com")
 
-	client.Get("/projects").AssertOK().AssertInertia("Projects/Index").AssertProp("projects.0.operations_count", 1)
+	client.Get("/projects").
+		AssertOK().
+		AssertInertia("Projects/Index").
+		AssertProp("projects.0.operations_count", 1).
+		AssertProp("projects.0.status_counts.requested", 1)
 
 	client.Get("/projects/shop").
 		AssertOK().
@@ -49,6 +54,35 @@ func TestAProjectListsEveryTicket(t *testing.T) {
 		AssertPropCount("operations", 1).
 		AssertProp("operations.0.id", "orders.show").
 		AssertProp("operations.0.status", "requested")
+}
+
+func TestProjectsShowTheirProgressAndLatestChange(t *testing.T) {
+	client := tests.New(t)
+	frontend := agent(t, client, models.Frontend)
+	backend := agent(t, client, models.Backend)
+	call(t, frontend, "request_operation", ordersShow)
+	call(t, frontend, "request_operation", map[string]any{"id": "orders.cancel", "summary": "Cancel an order", "context": "order_detail screen"})
+	call(t, backend, "accept", map[string]any{"id": "orders.show"})
+	if _, err := actions.CreateProject(client.Context(), "Unused"); err != nil {
+		t.Fatal(err)
+	}
+	invite(t, client, "member@gmail.com", false)
+	signIn(t, client, "member@gmail.com")
+
+	accepted, err := actions.FindOperation(client.Context(), shop(t, client).ID, "orders.show")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page := client.Get("/projects").
+		AssertOK().
+		AssertProp("projects.0.status_counts.agreed", 1).
+		AssertProp("projects.0.status_counts.requested", 1).
+		AssertProp("projects.1.operations_count", 0).
+		AssertPropMissing("projects.1.last_change_at")
+	if last := page.Prop[time.Time]("projects.0.last_change_at"); !last.Equal(accepted.UpdatedAt) {
+		t.Errorf("last_change_at = %s, want %s from the accepted ticket", last, accepted.UpdatedAt)
+	}
 }
 
 func TestATicketShowsAllItsDetailsAndThread(t *testing.T) {
@@ -65,7 +99,6 @@ func TestATicketShowsAllItsDetailsAndThread(t *testing.T) {
 		AssertProp("operation.id", "orders.show").
 		AssertProp("operation.context", ordersShow["context"]).
 		AssertProp("operation.example_response.shipping_estimate", "2026-12-24").
-		AssertProp("waiting_on", "backend").
 		AssertProp("thread.0.body", "Items need a sku.")
 }
 

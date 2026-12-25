@@ -1,6 +1,7 @@
 import { Form, Link, usePage } from '@inertiajs/react';
 import { UserPlusIcon } from 'lucide-react';
 
+import When from '@/components/When';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -70,7 +71,7 @@ export default function Invitations({ invitations }: { invitations: Invitation[]
                         <TableRow>
                             <TableHead className="pl-5">Email</TableHead>
                             <TableHead>Role</TableHead>
-                            <TableHead>Signed in</TableHead>
+                            <TableHead>First signed in</TableHead>
                             <TableHead>Added by</TableHead>
                             <TableHead className="pr-5" />
                         </TableRow>
@@ -81,9 +82,7 @@ export default function Invitations({ invitations }: { invitations: Invitation[]
                                 <TableCell className="py-3 pl-5 font-medium">{invitation.email}</TableCell>
                                 <TableCell className="py-3">{invitation.admin ? 'Admin' : 'Member'}</TableCell>
                                 <TableCell className="py-3 text-muted-foreground">
-                                    {invitation.accepted_at
-                                        ? new Date(invitation.accepted_at).toLocaleDateString()
-                                        : 'Not yet'}
+                                    {invitation.accepted_at ? <When date={invitation.accepted_at} /> : 'Not yet'}
                                 </TableCell>
                                 <TableCell className="py-3 text-muted-foreground">
                                     {invitation.invited_by?.email ?? 'Console'}
